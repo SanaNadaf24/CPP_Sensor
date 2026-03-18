@@ -1,0 +1,649 @@
+#include "Adjuster.h"
+
+Adjuster::~Adjuster() {
+}
+#ifndef ADJUSTER_H_
+#define ADJUSTER_H_
+class Adjuster {
+public:
+    virtual ~Adjuster();
+/**
+ * An Adjuster provides only the method "adjust" which performs
+ * the adjustment of the measured valu4´kpy
+
+     * Given the raw sensor reading, calculate the adjusted value.
+     */
+    virtual float adjust(float value) const = 0;
+};
+
+#endif /* ADJUSTER_H_ */
+#ifndef DUPLICATESENSORNAME_H_
+#define DUPLICATESENSORNAME_H_
+
+#include <stdexcept>
+
+/**
+ * An exception which is thrown when an attempt is made to add
+ * a sensor to a network that already includes a sensor with
+ * this sensor's name.
+ */
+class DuplicateSensorName: public std::invalid_argument {
+public:
+    /**
+     * Initialize a new object. (2 points)
+     *
+     * @param name the sensor's (duplicate) name.
+     */
+    DuplicateSensorName(std::string sensorName);
+};
+
+#endif /* DUPLICATESENSORNAME_H_ */
+#include "DuplicateSensorName.h"
+ DuplicateSensorName:: DuplicateSensorName(std::string sensorName)
+ :invalid_argument(sensorName)
+   {}
+#ifndef LINEARADJUSTER_H_
+#define LINEARADJUSTER_H_
+
+#include "Adjuster.h"
+
+/**
+ * This adjuster can adjust the slope of and add an offset to the
+ * sensor's raw readings.
+ */
+class LinearAdjuster: public Adjuster {
+private:
+    float factor;
+    float offset;
+
+public:
+    /**
+     * Initializes a new instance with the given values. (2 points)
+     */
+    LinearAdjuster(float factor = 1, float offset = 0);
+
+    /**
+     * Calculates the result as "value * factor + offset". (2 points)
+     */
+    virtual float adjust(float value) const;
+};
+
+#endif /* LINEARADJUSTER_H_ */
+#include "LinearAdjuster.h"
+
+    /**
+     * Initializes a new instance with the given values. (2 points)
+     */
+    LinearAdjuster::LinearAdjuster(float factor, float offset):factor(factor),offset(offset)
+    {
+
+    }
+    /**
+     * Calculates the result as "value * factor + offset". (2 points)
+     */
+   float LinearAdjuster::adjust(float value) const
+   {
+       float res;
+       res = value*factor +offset;
+
+       return res ;
+   }
+#include "NullAdjuster.h"
+
+std::shared_ptr<Adjuster> NullAdjuster::sharedInstance
+    = std::make_shared<NullAdjuster>();
+
+float NullAdjuster::adjust(float value) const {
+    return value;
+}
+#include "Sensor.h"
+#include "Adjuster.h"
+
+Sensor::~Sensor() {
+}
+
+std::string Sensor::getName() const {
+    return this->name;
+}
+
+/**
+ * Returns the current value reported by the sensor.
+ * The value is the raw reading obtained from the sensor's
+ * hardware with any required adjustment applied.
+ * (2 points)
+ */
+float Sensor::reading() const {
+
+    return adjuster->adjust(rawReading());
+}
+/**
+ * Creates a new sensor. (2 points)
+ *
+ * @param name the name of the sensor
+ * @param adjuster the adjuster to use, defaults to
+ * the default NullAdjuster instance.
+ */
+Sensor::Sensor(const std::string& name, std::shared_ptr<Adjuster> adjuster):name(name),adjuster(adjuster)
+{
+   }
+#ifndef SENSOR_H_
+#define SENSOR_H_
+
+#include <string>
+#include <memory>
+
+#include "NullAdjuster.h"
+
+/**
+ * The base class for modeling all kinds of sensors (temperature,
+ * humidity, voltage etc.).
+ *
+ * This base class provides the support for sensor adjustment. Depending
+ * on the type of sensor, adjusting can be more or less difficult.
+ * For some sensors, it may be sufficient to add an offset and correct
+ * the slope. Others may require more complex algorithms and parameters.
+ * And some may be precise by design and therefore require no additional
+ * adjustment at all.
+ *
+ * In order to be able to reflect these different scenarios, adjustment
+ * is performed by an independent object of type Adjuster. The sensor
+ * simply invokes the adjuster's adjust method, which can be very simple
+ * or more complex, depending on the kind of adjustment required.
+ *
+ * Derived classes must implement the method "rawReading", which returns
+ * the current (raw) sensor reading.
+ */
+class Sensor {
+private:
+    std::string name;
+
+protected:
+    std::shared_ptr<Adjuster> adjuster;
+
+    /**
+     * Obtains the current value of the sensor as provided
+     * by the sensor's hardware.
+     *
+     * @return the value
+     */
+    virtual float rawReading() const = 0;
+
+public:
+    /**
+     * Creates a new sensor. (2 points)
+     *
+     * @param name the name of the sensor
+     * @param adjuster the adjuster to use, defaults to
+     * the default NullAdjuster instance.
+     */
+    Sensor(const std::string& name, std::shared_ptr<Adjuster> adjuster = NullAdjuster::sharedInstance);
+
+    virtual ~Sensor();
+
+    /**
+     * Returns the sensor's name.
+     */
+    std::string getName() const;
+
+    /**
+     * Returns the current value reported by the sensor.
+     * The value is the raw reading obtained from the sensor's
+     * hardware with any required adjustment applied.
+     * (2 points)
+     */
+    virtual float reading() const;
+
+};
+
+#endif /* SENSOR_H_ */
+#ifndef SENSORNETWORK_H_
+#define SENSORNETWORK_H_
+
+#include <list>
+#include <memory>
+#include "Sensor.h"
+
+/**
+ * Models a network of sensors.
+ */
+class SensorNetwork {
+private:
+    std::list<std::unique_ptr<Sensor>> sensors;
+
+public:
+    /**
+     * Adds the given sensor to the network. If a sensor with
+     * the name of the sensor passed as parameter already
+     * exists in the network, throws a DuplicateSensorName
+     * exception. (11 points)
+     *
+     * @param sensor the sensor to add
+     * @throws DuplicateSensorName
+     */
+    SensorNetwork& add(std::unique_ptr<Sensor>&& sensor);
+};
+
+#endif /* SENSORNETWORK_H_ */
+
+#include "SensorNetwork.h"
+#include "DuplicateSensorName.h"//
+#include <iostream>
+    /**
+     * Adds the given sensor to the network. If a sensor with
+     * the name of the sensor passed as parameter already
+     * exists in the network, throws a DuplicateSensorName
+     * exception. (11 points)
+     *
+     * @param sensor the sensor to add
+     * @throws DuplicateSensorName
+     */
+    SensorNetwork& SensorNetwork::add(std::unique_ptr<Sensor>&& sensor) //&& is used when the
+{
+        for( auto &s : sensors)
+        {
+            if( s->getName() == sensor->getName())
+
+               throw DuplicateSensorName(sensor->getName());
+
+        }
+        sensors.push_back(std::move(sensor));
+        return *this;
+}
+#ifndef TABLEBASEDADJUSTER_H_
+#define TABLEBASEDADJUSTER_H_
+
+#include <map>
+
+#include "Adjuster.h"
+
+/**
+ * Adjusts using values from a table. The table defines a
+ * piecewise function with linear sub-functions. The breakpoints
+ * (German: Nahtstellen) and values at these breakpoints are
+ * stored in a map using the breakpoint values as keys and the
+ * function's values at the breakpoints as values. See the
+ * adjust method for details.
+ */
+class TableBasedAdjuster: public Adjuster {
+private:
+    std::map<float, float> breakpoints;
+
+public:
+    /**
+     * Adds a breakpoint and the associated value of the
+     * function to the table. (3 points)
+     */
+    TableBasedAdjuster& addBreakpoint(float x, float y);
+
+    /**
+     * If map breakpoints is empty, returns the value
+     * unmodified. Else calculates an adjusted value (a)
+     * from the given un-adjusted value (u) passed as
+     * argument and the breakpoints with their associated
+     * values in the map (bp) as follows (remember that
+     * keys in a map are sorted):
+     *
+     *
+     * * Let k_min be the key in bp with the smallest value
+     *   and k_max be the key with the largest value. Let the
+     *   value associated with any key k_n be v_n.
+     *
+     * * If u <= k_min then a = v_min - (k_min - u)
+     *
+     * * If u >= k_max then a = v_max + (u - k_max)
+     *
+     * * For any two adjacent keys k_n and k_(n+1):
+     *   If k_n < u <= k_(n+1) then
+     *     a = (u - k_n) / (k_(n+1) - k_n) * (v_(n+1) - v_n) + v_n
+     *
+     * An example for a function with points (-1, -0,5)
+     * and (2, 1) is shown in the exam paper.
+     *
+     * (15 points)
+     */
+    virtual float adjust(float value) const;
+};
+
+#endif /* TABLEBASEDADJUSTER_H_ */
+#include "TableBasedAdjuster.h"
+
+/**
+     * Adds a breakpoint and the associated value of the
+     * function to the table. (3 points)
+     * std::map<float, float> breakpoints;
+     *
+     */
+    // incorrect TableBasedAdjuster::TableBasedAdjuster& addBreakpoint(float x, float y)
+TableBasedAdjuster& TableBasedAdjuster::addBreakpoint(float x, float y)
+    {
+
+    breakpoints.insert({x,y});
+    return *this;
+
+    }
+
+    /**
+     * If map breakpoints is empty, returns the value
+     * unmodified. Else calculates an adjusted value (a)
+     * from the given un-adjusted value (u) passed as
+     * argument and the breakpoints with their associated
+     * values in the map (bp) as follows (remember that
+     * keys in a map are sorted):
+     *
+     * * Let k_min be the key in bp with the smallest value
+     *   and k_max be the key with the largest value. Let the
+     *   value associated with any key k_n be v_n.
+     *
+     * * If u <= k_min then a = v_min - (k_min - u)
+     *
+     * * If u >= k_max then a = v_max + (u - k_max)
+     *
+     * * For any two adjacent keys k_n and k_(n+1):
+     *   If k_n < u <= k_(n+1) then
+     *     a = (u - k_n) / (k_(n+1) - k_n) * (v_(n+1) - v_n) + v_n
+     *
+     * An example for a function with points (-1, -0,5)
+     * and (2, 1) is shown in the exam paper.
+     *
+     * (15 points)
+     */
+     float TableBasedAdjuster::adjust(float value) const{
+
+         if(breakpoints.empty())
+             return value;
+
+         float a,u,k_min,k_max,v_min,v_max;
+         u=value;
+
+         auto min = breakpoints.begin();
+         k_min = min->first;
+         v_min = min->second;
+
+         auto max = breakpoints.end();
+         k_max= max->first;
+         v_max= max->second;
+
+         if( u<= k_min)
+             a= v_min -(k_min -u);
+         if (u >= k_max)
+             a = v_max + (u - k_max);
+
+         auto it = breakpoints.upper_bound(u);
+         float k_nplus1,v_nplus1,k_n,v_n;
+         k_nplus1= it->first;
+         v_nplus1 =it->second;
+
+         auto pr = prev(it);
+         k_n = pr->first;
+         v_n = pr->second;
+
+         if ((k_n < u ) && ( u <= k_nplus1))
+             a = (u - k_n) / (k_nplus1 - k_n) * (v_nplus1 - v_n) + v_n;
+    return a;
+    }
+#ifndef TESTSENSOR_H_
+#define TESTSENSOR_H_
+
+#include "Adjuster.h"
+#include "Sensor.h"
+
+/**
+ * A specialization of class Sensor for testing purposes that
+ * returns a settable value as raw reading.
+ */
+class TestSensor : public Sensor {
+private:
+    float value;
+
+public:
+    /**
+     * Initializes a new instance with the given name and adjustor
+     * and a raw reading of 0. (3 points)
+     *
+     * @param name the name of the sensor
+     * @param adjustor the adjustor to use
+     */
+    TestSensor(const std::string& name, std::shared_ptr<Adjuster> adjustor);
+
+    /**
+     * Sets the value to return from rawReading(). (1 point)
+     *
+     * @param value the value
+     */
+    void setRawReading(float value);
+
+    /**
+     * Returns the value set with setRawReading() or 0 if no
+     * value has been set (yet). (1 point)
+     *
+     * @return the value
+     */
+    float rawReading() const;
+};
+
+#endif /* TESTSENSOR_H_ */
+#include "TestSensor.h"
+
+
+    /**
+     * Initializes a new instance with the given name and adjustor
+     * and a raw reading of 0. (3 points)
+     *
+     * @param name the name of the sensor
+     * @param adjustor the adjustor to use
+     */
+    TestSensor::TestSensor(const std::string& name, std::shared_ptr<Adjuster> adjustor):Sensor(name,adjustor),value(0)
+    {
+
+    }
+
+    /**
+     * Sets the value to return from rawReading(). (1 point)
+     *
+     * @param value the value
+     */
+    void TestSensor::setRawReading(float value)
+    {
+        this->value = value;
+    }
+    /**
+     * Returns the value set with setRawReading() or 0 if no
+     * value has been set (yet). (1 point)
+     *
+     * @return the value
+     */
+    float TestSensor::rawReading() const
+    {
+            return this->value;
+    }
+#include <iostream>
+#include <cstdlib>
+#include <memory>
+
+using namespace std;
+
+#include "TestSensor.h"
+#include "LinearAdjuster.h"
+#include "TableBasedAdjuster.h"
+#include "SensorNetwork.h"
+#include "DuplicateSensorName.h"
+#include <cmath>
+/**
+ * Outputs the failedMessage on the console if condition is false.
+ *
+ * @param condition the condition
+ * @param failedMessage the message
+ */
+void assertTrue(bool condition, string failedMessage) {
+    if (!condition) {
+        cout << failedMessage << endl;
+    }
+}
+
+/**
+ * Tests for the adjustor classes. (12 points)
+ */
+void adjusterTests() {
+
+    /*
+     * Values for subsequent tests.
+     */
+    float testValues[] = { -10, -1, 0, 1, 10 };
+
+    /*
+     * (1) Using the test values given above as samples, assert that a
+     * NullAdjustor's adjust method returns the argument's value
+     * unchanged.
+     */
+    // TODO
+NullAdjuster NA;
+for( auto &V : testValues)
+assertTrue(NA.adjust(V) == V, "NA addjust method incorrect");
+
+    /*
+     * (2) Using the test values given above as samples, assert that a
+     * TableBasedAdjustor with a single breakpoint (0,0) returns
+     * the same values as a NullAdjustor.
+     */
+    // TODO
+TableBasedAdjuster TA;
+TA.addBreakpoint(0,0);
+for(auto &i : testValues)
+{
+    assertTrue(TA.adjust(i) == i, "IC TB adjust ");
+}
+    /*
+     * (3) Using the test values given above as samples, assert that a
+     * TableBasedAdjustor with breakpoints (-100,-110), (0,0)
+     * and (100,90) returns the given expected values.
+     *
+     * Remember (from your basic C/C++ courses) that floating
+     * point calculations do not always yield exact results
+     * (rounding errors due to using the binary system).
+     * Take this into account when checking the result.
+     */
+float expected[] = { -11, -1.1f, 0, 0.9f, 9 };
+
+TableBasedAdjuster TA1;
+TA1.addBreakpoint(-100,-110);
+TA1.addBreakpoint(0,0);
+TA1.addBreakpoint(100,90);
+
+float eps =0.001f;
+for(int y =0;y<5;y++)
+{
+    assertTrue(std::fabs(TA1.adjust(testValues[y])-expected[y] )<eps, "Incorrect TA! adjust methos");
+
+}
+}
+/**
+ * Tests for the sensor classes. (12 points)
+ */
+#include <vector>
+void sensorTests () {
+
+    /*
+     * Values for subsequent tests.
+     */
+    float testValues[] = { -10, -1, 0, 1, 10 };
+
+    /*
+     * (1) Using a TestSensor and the test values given above as samples,
+     * assert that a (test) sensor with a NullAdjustor returns the raw
+     * readings of a sensor as readings.
+     */
+    // TS is a Senor , Senosr has a adjuster shared pointer , now Null adjuster is a Adjuster , so TS can also havea shared pointer to Adjuster / any kind of adjsuter ( null/ Tablebased/ Linaer)
+    // TODO
+std::shared_ptr<NullAdjuster>NA = std::make_shared<NullAdjuster>();
+
+TestSensor TS("TS",NA);
+for(auto &t:testValues)
+{
+    TS.setRawReading(t);
+    assertTrue(TS.reading() == t, "INC Testsensor");
+}
+    /*
+     * (2) Using a TestSensor and the test values given above as samples,
+     * assert that a (test) sensor with a LinearAdjustor returns the
+     * expected readings. Test with 10 differently configured
+     * LinearAdjustors for each test value for exhaustive testing
+     * (50 "assertTrue" invocations in total).
+     */
+    // TODO
+shared_ptr<LinearAdjuster>LA1 = make_shared<LinearAdjuster>(1,1);
+shared_ptr<LinearAdjuster>LA2 = make_shared<LinearAdjuster>(2,1);
+shared_ptr<LinearAdjuster>LA3 = make_shared<LinearAdjuster>(1,3);
+shared_ptr<LinearAdjuster>LA4 = make_shared<LinearAdjuster>(2,2);
+shared_ptr<LinearAdjuster>LA5 = make_shared<LinearAdjuster>(9,1);
+shared_ptr<LinearAdjuster>LA6 = make_shared<LinearAdjuster>(9,1);
+shared_ptr<LinearAdjuster>LA7 = make_shared<LinearAdjuster>(9,1);
+shared_ptr<LinearAdjuster>LA8 = make_shared<LinearAdjuster>(9,1);
+shared_ptr<LinearAdjuster>LA9 = make_shared<LinearAdjuster>(9,1);
+shared_ptr<LinearAdjuster>LA10 = make_shared<LinearAdjuster>(9,1);
+
+std::vector<shared_ptr<LinearAdjuster>>adjuster ={LA1,LA2,LA3,LA4,LA5,LA6,LA7,LA8,LA9,LA10};
+
+float factors[10]={1,2,1,2,9,9,9,9,9,9};
+float offsets[10]={1,1,3,2,1,1,1,1,1,1};
+
+std::vector<TestSensor>sensors;
+for(int i=0;i<10;i++)
+{
+    sensors.emplace_back("TS" +to_string(i),adjuster[i]);
+}
+
+
+for(int i =0;i<10;i++)
+{
+    for(auto &v:testValues)
+    {
+        sensors[i].setRawReading(v);
+        float expected = v *factors[i]+offsets[i];
+        float eps =0.0001;
+        assertTrue(std::fabs(sensors[i].reading()-expected)<eps, "IC TS sensor test");
+    }
+}
+}
+
+/**
+ * Tests for the sensor network. (16 points)
+ */
+void networkTests() {
+    /*
+     * Create a sensor network with 10 TestSensors named
+     * "Thermometer n" (with n being the number of the thermometer)
+     * that have their readings set to values 20 + n * 0.05.
+     */
+    // TODO
+SensorNetwork SN;
+for(int i =0;i<10;i++)
+{
+    string name = "Thermometer " + to_string(i);
+    std::unique_ptr<TestSensor> TS = make_unique<TestSensor>(name,NullAdjuster::sharedInstance);
+    TS->setRawReading(20 +i *0.05);
+    SN.add(std::move(TS));
+
+}
+
+    /*
+     * (1) Assert that adding a sensor with a name that is already
+     * used by a sensor in the network throws a DuplicateSensorName
+     * exception with the sensor's name as "what".
+     */
+    // TODO
+std::unique_ptr<TestSensor>Test = std::make_unique<TestSensor>("Thermometer 2",NullAdjuster::sharedInstance);
+try
+{
+    SN.add(std::move(Test));
+
+}catch (DuplicateSensorName& e)
+{
+    assertTrue(string(e.what()) == "Thermometer 2","Duplicate Sensor name thrown ");
+    }
+
+}
+void allTests() {
+    adjusterTests();
+    sensorTests();
+    networkTests();
+}
